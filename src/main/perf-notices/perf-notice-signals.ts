@@ -100,9 +100,8 @@ export function readPerfNoticeSignals(
   store: PerfNoticeSignalStore,
   request?: PerfNoticeSignalRequest
 ): Promise<PerfNoticeSignals> {
-  const memory = readMemorySignal()
   if (request?.includeDisk === false) {
-    return Promise.resolve({ disk: null, memory })
+    return Promise.resolve({ disk: null, memory: readMemorySignal() })
   }
   const roots = localWorktreeRoots(store)
   const key = [...roots.values()].join('\0')
@@ -110,7 +109,7 @@ export function readPerfNoticeSignals(
     topology = { key, roots }
   }
   if (roots.size === 0) {
-    return Promise.resolve({ disk: null, memory })
+    return Promise.resolve({ disk: null, memory: readMemorySignal() })
   }
   const requested = topology
   const now = Date.now()
@@ -132,9 +131,11 @@ export function readPerfNoticeSignals(
     current = disk = read
   }
   if (!current || current.topology !== requested) {
-    return Promise.resolve({ disk: null, memory })
+    return Promise.resolve({ disk: null, memory: readMemorySignal() })
   }
   return current.bounded.then((value) => {
+    // Memory pressure can change while the shared disk scan is pending.
+    const memory = readMemorySignal()
     if (topology !== requested) {
       return { disk: null, memory }
     }

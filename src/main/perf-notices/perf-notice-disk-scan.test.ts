@@ -113,3 +113,27 @@ it('a memory-only request never starts or waits for a disk scan', async () => {
   })
   expect(statfs).not.toHaveBeenCalled()
 })
+
+it('samples current memory when a shared disk scan settles', async () => {
+  const { readPerfNoticeSignals } = await import('./perf-notice-signals')
+  const original = Object.getOwnPropertyDescriptor(process, 'getSystemMemoryInfo')
+  const pending = Promise.withResolvers<typeof HEALTHY>()
+  statfs.mockReturnValue(pending.promise)
+  let free = 128 * 1024
+  Object.defineProperty(process, 'getSystemMemoryInfo', {
+    configurable: true,
+    value: () => ({ total: (16 * GB) / 1024, free, available: free, fileBacked: 0 })
+  })
+  try {
+    const result = readPerfNoticeSignals(diskStore([]))
+    free = (6 * GB) / 1024
+    pending.resolve(HEALTHY)
+    expect((await result).memory?.availableBytes).toBe(6 * GB)
+  } finally {
+    if (original) {
+      Object.defineProperty(process, 'getSystemMemoryInfo', original)
+    } else {
+      Reflect.deleteProperty(process, 'getSystemMemoryInfo')
+    }
+  }
+})
